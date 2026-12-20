@@ -1,0 +1,40 @@
+name: medibot
+description: "YTÜ ÇDTP MediBot mobil değerlendirme uygulaması"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  camera: ^0.12.2
+  clock: ^1.1.2
+  crypto: ^3.0.8
+  cupertino_icons: ^1.0.8
+  dartcv4: ^2.3.1
+  flutter:
+    sdk: flutter
+  flutter_blue_plus: ^2.3.14
+  material_ui: ^1.1.0
+  path_provider: ^2.1.6
+  share_plus: ^12.0.0
+  video_player: ^2.10.0
+  wakelock_plus: ^1.4.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+
+# OpenCV (dartcv4) derlemesini hafif tutmak için yalnızca ArUco için gereken modüller.
+hooks:
+  user_defines:
+    dartcv4:
+      include_modules:
+        - imgproc
+        - calib3d
+        - objdetect
+        - aruco
