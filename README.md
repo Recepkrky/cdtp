@@ -40,14 +40,16 @@ Akıllı Telefon (Flutter Uygulaması + OpenCV ArUco Kamera Takibi + SHA-256 Rap
 - 2,5 sn veri gelmezse **bayat veri uyarısı**, kopma hâlinde yeniden taramadan doğrudan hızlı yeniden bağlanma, kesinti süresi (ms) kaydı ve `ping` sağlık testi.
 - Donanım yokken tüm arayüz ve test akışlarını denemek için dahili **Simülasyon Modu** (kopma ve mod enjeksiyonu dahil).
 
-### 2. Sabit Telefon Kamerasıyla ArUco Robot Takibi
-- OpenCV (`dartcv4`, `DICT_4X4_50`) ile YUV420 parlaklık (Y) düzleminden doğrudan gri tonlamalı hızlı algılama.
-- Yerdeki 4 referans işaretleyicisinden (ID 0–3) 3×3 homografi kalibrasyonu (`ID 0 → ID 1` ileri `+x`, `ID 0 → ID 3` sol `+y`).
-- **İki robot işaretleyici düzeni (Kurulum Ekranı'ndan tek dokunuşla seçilebilir):**
-  - **Üst Tek İşaretleyici (Düz, ID 10):** Üst mavi tabla gibi düz yüzeyler için, merkezden kayık yapıştırma ofset (`dx`, `dy`) destekli.
-  - **4 Yan Yüz (Dik, ID 10–13):** İlaç kutusu üst yüzeyi kapattığında dört dik yan yüzden köşe bazlı paralaks düzeltmesi ve çoklu yüz ortalaması.
-- Kurulum ekranında girilen telefon konumu `C(x, y)`, yüksekliği `H` ve işaretleyici yüksekliği `h` ile 3B paralaks düzeltmesi (`kurulum.json` içinde kalıcı).
-- Canlı hız, dönüş hızı, hareket durumu (`Hareket Ediyor`, `Dönüyor`, `Statik Denge`, `Toparlanıyor`), 3 cm titreşim filtreli yol uzunluğu, net yer değiştirme ve 2B kuş bakışı saha haritası.
+### 2. Sabit Telefon Kamerasıyla Robot Takibi (ArUco + ArUco'suz Çift Mod)
+- **Mod 1 — ArUco İşaretleyici (En yüksek hassasiyet):**
+  - OpenCV (`dartcv4`, `DICT_4X4_50`) ile hızlı algılama, yerdeki 4 referans işaretleyicisinden (ID 0–3) 3×3 homografi kalibrasyonu (`ID 0 → ID 1` ileri `+x`, `ID 0 → ID 3` sol `+y`).
+  - İki robot düzeni (Kurulum Ekranı'ndan tek dokunuşla seçilebilir):
+    - **Üst Tek İşaretleyici (Düz, ID 10):** 12 × 16 cm mavi tabla için, merkezden kayık yapıştırma ofset (`dx`, `dy`) destekli.
+    - **4 Yan Yüz (Dik, ID 10–13):** İlaç kutusu üst yüzeyi kapattığında dört dik yan yüzden köşe bazlı paralaks düzeltmesi ve çoklu yüz ortalaması.
+- **Mod 2 — ArUco'suz Mod (4 Dokunuş + Renk Takibi):**
+  - Yerde ve robotta hiç kâğıt/ArUco olmadan: kamera önizlemesinde 4 köşeye parmakla dokunarak (`0 → 1 → 2 → 3`) homografi kalibrasyonu ve saha dışı ROI maskeleme.
+  - Ekranda robotun mavi tablasına (veya ilaç kutusuna) tek dokunuşla ortam ışığına uyarlanmış HSV renk öğrenme + opsiyonel ön kenar bant rengiyle 360° yön açısı.
+- Canlı kamera üstü çizim (saha çerçevesi, algılanan işaretleyici/hedef), 3B paralaks düzeltmesi (`C`, `H`, `h`), canlı hız/yön/mesafe analizi ve 2B kuş bakışı saha haritası.
 
 ### 3. Görev Yönetimi, Otomatik Değerlendirme ve Değiştirilemez Raporlama
 - **4 Kabul Görevi:**

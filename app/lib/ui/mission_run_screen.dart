@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:camera/camera.dart';
 import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -13,6 +12,7 @@ import '../evaluation/report_ledger.dart';
 import '../evaluation/test_recorder.dart';
 import '../evaluation/trial_tracker.dart';
 import '../evaluation/video_artifact.dart';
+import '../vision/config_repository.dart';
 import '../vision/field_config.dart';
 import '../vision/kinematics_analyzer.dart';
 import '../vision/robot_localizer.dart';
@@ -30,6 +30,7 @@ class MissionRunScreen extends StatefulWidget {
     required this.connection,
     required this.ledger,
     required this.fieldConfig,
+    this.configRepository,
     this.enableCamera = true,
   });
 
@@ -37,6 +38,7 @@ class MissionRunScreen extends StatefulWidget {
   final RobotConnection connection;
   final ReportLedger ledger;
   final FieldConfig fieldConfig;
+  final ConfigRepository? configRepository;
 
   /// Widget testlerinde fiziksel kamera olmadığı için kapatılır.
   final bool enableCamera;
@@ -77,7 +79,10 @@ class _MissionRunScreenState extends State<MissionRunScreen> {
     super.initState();
     if (widget.enableCamera) {
       _setWakelock(true);
-      _vision = VisionSession(config: widget.fieldConfig)
+      _vision = VisionSession(
+        config: widget.fieldConfig,
+        repository: widget.configRepository,
+      )
         ..addListener(_onVisionUpdate)
         ..start();
     }
@@ -167,7 +172,7 @@ class _MissionRunScreenState extends State<MissionRunScreen> {
     _recorder.start(
       cameraCalibrated: calibrated,
       simulatedRobot: widget.connection.isSimulated,
-      fieldConfigJson: widget.fieldConfig.toJson(),
+      fieldConfigJson: (_vision?.config ?? widget.fieldConfig).toJson(),
       expectedDirection: _expectedDirection,
       trialJson: _trialBadge?.toJson(),
     );
@@ -410,9 +415,9 @@ class _MissionRunScreenState extends State<MissionRunScreen> {
               const SizedBox(height: 12),
               if (_vision!.controller != null &&
                   _vision!.controller!.value.isInitialized)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: CameraPreview(_vision!.controller!),
+                InteractiveCameraPreview(
+                  session: _vision!,
+                  interactive: phase == TestPhase.ready,
                 ),
               const SizedBox(height: 12),
               CalibrationCard(

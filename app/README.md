@@ -11,10 +11,12 @@ iOS ve Android için tek kod tabanlı mobil değerlendirme ve kamera takip uygul
   - `ble_robot_connection.dart`: `flutter_blue_plus` ile UUID filtreli tarama ve taramasız hızlı yeniden bağlanma
   - `simulated_robot_connection.dart`: Donanımsız test için 1 Hz sahte telemetri ve kopma/mod simülasyonu
 - `lib/vision/` — Kamera ve OpenCV ArUco takip motoru
-  - `field_config.dart` & `config_repository.dart`: Alan ölçüleri, `Üst Tek (ID 10)` / `4 Yan Yüz (ID 10–13)` düzeni, paralaks parametreleri ve `kurulum.json` kalıcılığı
+  - `field_config.dart` & `config_repository.dart`: Alan ölçüleri, takip yöntemi (`ArUco` / `ArUco'suz Renk`), `Üst Tek (ID 10)` / `4 Yan Yüz (ID 10–13)` düzeni, paralaks parametreleri ve `kurulum.json` kalıcılığı
   - `projective_transform.dart`: 4 köşeden 3×3 homografi çözücü
-  - `aruco_engine.dart`: `dartcv4` (`DICT_4X4_50`) ile YUV420 Y-düzleminden asenkron algılama
-  - `robot_localizer.dart`: Üst düz ve 4 dik yan yüz için köşe bazlı 3B paralaks düzeltmeli poz hesaplayıcı
+  - `frame_converter.dart`: iOS BGRA8888 / Android YUV420 dönüştürücü ve önizleme koordinat eşleyici
+  - `aruco_engine.dart`: `dartcv4` (`DICT_4X4_50`) ile asenkron ArUco algılama
+  - `color_blob_engine.dart`: Saha ROI maskeli OpenCV HSV renk takipçisi, ekrandan renk örnekleme ve Hue 0/180 kırmızı ön bant desteği
+  - `robot_localizer.dart`: Hem ArUco (üst/4 yan) hem ArUco'suz renk + 4 dokunuş için 3B paralaks düzeltmeli poz hesaplayıcı
   - `kinematics_analyzer.dart`: Hız, dönüş hızı, hareket durumu, yön, 3 cm titreşim filtreli yol ve net mesafe
   - `vision_session.dart`: Kamera akışı, kare atlama koruması ve eşzamanlı MP4 video kaydı
 - `lib/evaluation/` — Görev yönetimi, değerlendirme ve kriptografik raporlama
@@ -38,10 +40,11 @@ flutter analyze
 flutter test
 ```
 
-Test paketi (`test/`) toplam **28 otomatik test** içerir:
+Test paketi (`test/`) toplam **32 otomatik test** içerir:
 - BLE JSON ayrıştırma ve ileriye uyumluluk
 - Homografi, 3B iğne deliği kamera paralaksı (hem Üst Tek hem 4 Yan Yüz)
 - Gerçek OpenCV (`dartcv4`) ArUco piksel algılama ve stride doğrulaması
+- Gerçek OpenCV (`dartcv4`) ArUco'suz HSV renk takibi, saha dışı ROI maskeleme, kırmızı ön bant (Hue 0/180) 360° yön açısı ve iOS/Android koordinat eşlemesi
 - Kinematik hız/yön/±180° dönüş/titreşim filtresi
 - 4 görevin tüm geçti/kaldı/değerlendirilmedi ve otomatik bitiş kuralları
 - SHA-256 zincir bozulma ve video bayt manipülasyon tespiti

@@ -20,6 +20,7 @@ class _SetupScreenState extends State<SetupScreen> {
   final _formKey = GlobalKey<FormState>();
 
   late FieldConfig _initial;
+  late TrackingMethod _trackingMethod;
   late MarkerMountMode _mountMode;
   late final TextEditingController _widthCtrl;
   late final TextEditingController _depthCtrl;
@@ -39,6 +40,7 @@ class _SetupScreenState extends State<SetupScreen> {
   void initState() {
     super.initState();
     _initial = widget.repository.config;
+    _trackingMethod = _initial.trackingMethod;
     _mountMode = _initial.mountMode;
     _widthCtrl = TextEditingController(text: _fmt(_initial.widthCm));
     _depthCtrl = TextEditingController(text: _fmt(_initial.depthCm));
@@ -163,6 +165,7 @@ class _SetupScreenState extends State<SetupScreen> {
     final next = FieldConfig(
       widthCm: _parse(_widthCtrl.text)!,
       depthCm: _parse(_depthCtrl.text)!,
+      trackingMethod: _trackingMethod,
       mountMode: _mountMode,
       robotMarkerSizeCm: _parse(_markerSizeCtrl.text) ?? 7.0,
       markerHeightCm: _parse(_markerHeightCtrl.text) ?? 0.0,
@@ -170,6 +173,8 @@ class _SetupScreenState extends State<SetupScreen> {
       topOffsetLeftCm: _parse(_topLeftCtrl.text) ?? 0.0,
       headHalfLengthCm: _parse(_headHalfLenCtrl.text) ?? 6.0,
       headHalfWidthCm: _parse(_headHalfWidCtrl.text) ?? 8.0,
+      primaryColor: _initial.primaryColor,
+      frontTapeColor: _initial.frontTapeColor,
       cameraFloorCm: cx != null && cy != null ? Point(cx, cy) : null,
       cameraHeightCm: _parse(_camHCtrl.text),
       stationOverrideCm: sx != null && sy != null ? Point(sx, sy) : null,
@@ -186,6 +191,7 @@ class _SetupScreenState extends State<SetupScreen> {
     widget.repository.resetToDefaults();
     final d = widget.repository.config;
     setState(() {
+      _trackingMethod = d.trackingMethod;
       _mountMode = d.mountMode;
       _widthCtrl.text = _fmt(d.widthCm);
       _depthCtrl.text = _fmt(d.depthCm);
@@ -245,77 +251,101 @@ class _SetupScreenState extends State<SetupScreen> {
             ),
             const SizedBox(height: 20),
             const _SectionHeader(
-              title: 'Robot İşaretleyici Düzeni',
+              title: 'Takip Yöntemi',
               subtitle:
-                  'Üst tablada düz boş yer varsa "Üst Tek", ilaç kutusu üstü kapatıyorsa "4 Yan Yüz" seçin.',
+                  'ArUco ile en yüksek hassasiyet; ArUco\'suz modda ekrandan 4 köşe + mavi tabla rengi seçilir.',
             ),
-            SegmentedButton<MarkerMountMode>(
+            SegmentedButton<TrackingMethod>(
               segments: const [
                 ButtonSegment(
-                  value: MarkerMountMode.topFlat,
-                  label: Text('Üst Tek (ID 10)'),
-                  icon: Icon(Icons.crop_square),
+                  value: TrackingMethod.aruco,
+                  label: Text('ArUco'),
+                  icon: Icon(Icons.qr_code_2),
                 ),
                 ButtonSegment(
-                  value: MarkerMountMode.fourSides,
-                  label: Text('4 Yan (10–13)'),
-                  icon: Icon(Icons.view_in_ar),
+                  value: TrackingMethod.colorTouch,
+                  label: Text('ArUco\'suz (Renk)'),
+                  icon: Icon(Icons.touch_app),
                 ),
               ],
-              selected: {_mountMode},
-              onSelectionChanged: (selection) {
-                setState(() => _mountMode = selection.first);
-              },
+              selected: {_trackingMethod},
+              onSelectionChanged: (sel) => setState(() => _trackingMethod = sel.first),
             ),
-            const SizedBox(height: 12),
-            if (_mountMode == MarkerMountMode.topFlat)
-              Row(
-                children: [
-                  Expanded(
-                    child: _numField(
-                      _topFwdCtrl,
-                      label: 'İleri kayma dx (cm)',
-                      helper: 'Merkezdeyse 0',
-                      validator: (v) => _validateNumber(v),
-                    ),
+            if (_trackingMethod == TrackingMethod.aruco) ...[
+              const SizedBox(height: 20),
+              const _SectionHeader(
+                title: 'Robot İşaretleyici Düzeni',
+                subtitle:
+                    'Üst tablada düz boş yer varsa "Üst Tek", ilaç kutusu üstü kapatıyorsa "4 Yan Yüz" seçin.',
+              ),
+              SegmentedButton<MarkerMountMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: MarkerMountMode.topFlat,
+                    label: Text('Üst Tek (ID 10)'),
+                    icon: Icon(Icons.crop_square),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _numField(
-                      _topLeftCtrl,
-                      label: 'Sol kayma dy (cm)',
-                      helper: 'Merkezdeyse 0',
-                      validator: (v) => _validateNumber(v),
-                    ),
+                  ButtonSegment(
+                    value: MarkerMountMode.fourSides,
+                    label: Text('4 Yan (10–13)'),
+                    icon: Icon(Icons.view_in_ar),
                   ),
                 ],
-              )
-            else ...[
-              _numField(
-                _markerSizeCtrl,
-                label: 'Yan işaretleyici kenarı (cm)',
-                validator: (v) => _validateNumber(v, required: true, positive: true),
+                selected: {_mountMode},
+                onSelectionChanged: (selection) {
+                  setState(() => _mountMode = selection.first);
+                },
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _numField(
-                      _headHalfLenCtrl,
-                      label: 'Ön/Arka yarı derinlik (cm)',
-                      validator: (v) => _validateNumber(v, required: true, nonNegative: true),
+              if (_mountMode == MarkerMountMode.topFlat)
+                Row(
+                  children: [
+                    Expanded(
+                      child: _numField(
+                        _topFwdCtrl,
+                        label: 'İleri kayma dx (cm)',
+                        helper: 'Merkezdeyse 0',
+                        validator: (v) => _validateNumber(v),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _numField(
-                      _headHalfWidCtrl,
-                      label: 'Sol/Sağ yarı genişlik (cm)',
-                      validator: (v) => _validateNumber(v, required: true, nonNegative: true),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _numField(
+                        _topLeftCtrl,
+                        label: 'Sol kayma dy (cm)',
+                        helper: 'Merkezdeyse 0',
+                        validator: (v) => _validateNumber(v),
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                )
+              else ...[
+                _numField(
+                  _markerSizeCtrl,
+                  label: 'Yan işaretleyici kenarı (cm)',
+                  validator: (v) => _validateNumber(v, required: true, positive: true),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _numField(
+                        _headHalfLenCtrl,
+                        label: 'Ön/Arka yarı derinlik (cm)',
+                        validator: (v) => _validateNumber(v, required: true, nonNegative: true),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _numField(
+                        _headHalfWidCtrl,
+                        label: 'Sol/Sağ yarı genişlik (cm)',
+                        validator: (v) => _validateNumber(v, required: true, nonNegative: true),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
             const SizedBox(height: 20),
             const _SectionHeader(

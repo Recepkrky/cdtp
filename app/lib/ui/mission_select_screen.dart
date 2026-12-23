@@ -87,6 +87,7 @@ class _MissionSelectScreenState extends State<MissionSelectScreen> {
                         connection: widget.connection,
                         ledger: widget.ledger,
                         fieldConfig: widget.configRepository.config,
+                        configRepository: widget.configRepository,
                         enableCamera: widget.enableCamera,
                       ),
                     ),

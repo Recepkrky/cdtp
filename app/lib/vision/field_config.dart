@@ -1,5 +1,77 @@
 import 'dart:math';
 
+/// Robot takip yöntemi: ArUco işaretleyici veya ArUco'suz renk + 4 dokunuş.
+enum TrackingMethod {
+  aruco('ArUco İşaretleyici'),
+  colorTouch('ArUco\'suz (4 Dokunuş + Renk)');
+
+  const TrackingMethod(this.label);
+  final String label;
+
+  static TrackingMethod parse(Object? raw) {
+    if (raw is String) {
+      for (final m in values) {
+        if (m.name == raw) return m;
+      }
+    }
+    return TrackingMethod.aruco;
+  }
+}
+
+/// OpenCV HSV uzayında hedef renk tanımı (H: 0–179, S: 0–255, V: 0–255).
+class HsvColorTarget {
+  const HsvColorTarget({
+    required this.hue,
+    required this.saturation,
+    required this.value,
+    this.hueTolerance = 14,
+    this.minSaturation = 70,
+    this.minValue = 55,
+  });
+
+  /// Fotoğraftaki parlak camgöbeği-mavi üst plaka için varsayılan değer.
+  static const HsvColorTarget defaultBluePlate = HsvColorTarget(
+    hue: 102,
+    saturation: 205,
+    value: 215,
+    hueTolerance: 14,
+    minSaturation: 75,
+    minValue: 55,
+  );
+
+  final int hue;
+  final int saturation;
+  final int value;
+  final int hueTolerance;
+  final int minSaturation;
+  final int minValue;
+
+  Map<String, Object?> toJson() => {
+    'h': hue,
+    's': saturation,
+    'v': value,
+    'h_tol': hueTolerance,
+    's_min': minSaturation,
+    'v_min': minValue,
+  };
+
+  static HsvColorTarget? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final h = raw['h'];
+    final s = raw['s'];
+    final v = raw['v'];
+    if (h is! num || s is! num || v is! num) return null;
+    return HsvColorTarget(
+      hue: h.round().clamp(0, 179),
+      saturation: s.round().clamp(0, 255),
+      value: v.round().clamp(0, 255),
+      hueTolerance: (raw['h_tol'] as num?)?.round().clamp(3, 45) ?? 14,
+      minSaturation: (raw['s_min'] as num?)?.round().clamp(10, 255) ?? 70,
+      minValue: (raw['v_min'] as num?)?.round().clamp(10, 255) ?? 55,
+    );
+  }
+}
+
 /// Robota yapıştırılan ArUco işaretleyici düzeni.
 enum MarkerMountMode {
   topFlat('Üst Tek İşaretleyici (Düz)'),
@@ -44,17 +116,18 @@ class SideFaceSpec {
   };
 }
 
-/// Test alanının fiziksel ölçüleri, kamera konumu ve robot işaretleyici ayarları.
+/// Test alanının fiziksel ölçüleri, kamera konumu ve takip ayarları.
 ///
 /// Dünya koordinatları cm cinsindendir:
-/// - Orijin: ID 0 referans işaretleyicisinin merkezi
-/// - +x ekseni (ileri): ID 0 → ID 1
-/// - +y ekseni (sol):   ID 0 → ID 3
+/// - Orijin: ID 0 / 1. köşe noktası
+/// - +x ekseni (ileri): 0 → 1
+/// - +y ekseni (sol):   0 → 3
 /// - Yukarıdan bakınca 0 → 1 → 2 → 3 saat yönünün tersine sıralanır.
 class FieldConfig {
   const FieldConfig({
     this.widthCm = 150.0,
     this.depthCm = 100.0,
+    this.trackingMethod = TrackingMethod.aruco,
     this.mountMode = MarkerMountMode.topFlat,
     this.robotMarkerSizeCm = 7.0,
     this.markerHeightCm = 0.0,
@@ -62,6 +135,8 @@ class FieldConfig {
     this.topOffsetLeftCm = 0.0,
     this.headHalfLengthCm = 6.0,
     this.headHalfWidthCm = 8.0,
+    this.primaryColor = HsvColorTarget.defaultBluePlate,
+    this.frontTapeColor,
     this.cameraFloorCm,
     this.cameraHeightCm,
     this.stationOverrideCm,
@@ -72,12 +147,13 @@ class FieldConfig {
 
   final double widthCm;
   final double depthCm;
+  final TrackingMethod trackingMethod;
   final MarkerMountMode mountMode;
 
   /// Robot üzerindeki işaretleyicinin kenar uzunluğu (cm, siyah çerçeve dahil).
   final double robotMarkerSizeCm;
 
-  /// İşaretleyici merkezinin yerden yüksekliği (cm, robot dikken).
+  /// İşaretleyicinin veya mavi plaka üstünün yerden yüksekliği (cm, robot dikken).
   final double markerHeightCm;
 
   /// Üst tek işaretleyici robot merkezinden kayık yapıştırıldıysa (cm).
@@ -88,6 +164,12 @@ class FieldConfig {
   final double headHalfLengthCm;
   final double headHalfWidthCm;
 
+  /// ArUco'suz modda ana takip rengi (varsayılan: mavi üst tabla).
+  final HsvColorTarget primaryColor;
+
+  /// ArUco'suz modda opsiyonel ön kenar bant rengi (360° yön açısı için).
+  final HsvColorTarget? frontTapeColor;
+
   /// Kamera merceğinin yerdeki dik izdüşümü C(x, y) (cm).
   final Point<double>? cameraFloorCm;
 
@@ -97,7 +179,45 @@ class FieldConfig {
   /// Şarj istasyonuna yerleşmiş robotun merkez noktası (cm).
   final Point<double>? stationOverrideCm;
 
-  /// Yerdeki 4 köşe referans işaretleyicisi (ID → dünya konumu cm).
+  FieldConfig copyWith({
+    double? widthCm,
+    double? depthCm,
+    TrackingMethod? trackingMethod,
+    MarkerMountMode? mountMode,
+    double? robotMarkerSizeCm,
+    double? markerHeightCm,
+    double? topOffsetForwardCm,
+    double? topOffsetLeftCm,
+    double? headHalfLengthCm,
+    double? headHalfWidthCm,
+    HsvColorTarget? primaryColor,
+    HsvColorTarget? frontTapeColor,
+    bool clearFrontTapeColor = false,
+    Point<double>? cameraFloorCm,
+    double? cameraHeightCm,
+    Point<double>? stationOverrideCm,
+  }) {
+    return FieldConfig(
+      widthCm: widthCm ?? this.widthCm,
+      depthCm: depthCm ?? this.depthCm,
+      trackingMethod: trackingMethod ?? this.trackingMethod,
+      mountMode: mountMode ?? this.mountMode,
+      robotMarkerSizeCm: robotMarkerSizeCm ?? this.robotMarkerSizeCm,
+      markerHeightCm: markerHeightCm ?? this.markerHeightCm,
+      topOffsetForwardCm: topOffsetForwardCm ?? this.topOffsetForwardCm,
+      topOffsetLeftCm: topOffsetLeftCm ?? this.topOffsetLeftCm,
+      headHalfLengthCm: headHalfLengthCm ?? this.headHalfLengthCm,
+      headHalfWidthCm: headHalfWidthCm ?? this.headHalfWidthCm,
+      primaryColor: primaryColor ?? this.primaryColor,
+      frontTapeColor:
+          clearFrontTapeColor ? null : (frontTapeColor ?? this.frontTapeColor),
+      cameraFloorCm: cameraFloorCm ?? this.cameraFloorCm,
+      cameraHeightCm: cameraHeightCm ?? this.cameraHeightCm,
+      stationOverrideCm: stationOverrideCm ?? this.stationOverrideCm,
+    );
+  }
+
+  /// Yerdeki 4 köşe referans noktası (0 → 1 → 2 → 3, dünya konumu cm).
   Map<int, Point<double>> get referenceCorners => {
     0: const Point(0.0, 0.0),
     1: Point(widthCm, 0.0),
@@ -117,10 +237,11 @@ class FieldConfig {
   Point<double> get chargingStationCm =>
       stationOverrideCm ?? Point(0.0, depthCm / 2.0);
 
-  /// Paralaks düzeltmesinin güvenle uygulanabilmesi için gereken en yüksek köşe.
-  double get _highestCornerCm => mountMode == MarkerMountMode.fourSides
-      ? markerHeightCm + robotMarkerSizeCm / 2.0
-      : markerHeightCm;
+  double get _highestCornerCm =>
+      trackingMethod == TrackingMethod.aruco &&
+              mountMode == MarkerMountMode.fourSides
+          ? markerHeightCm + robotMarkerSizeCm / 2.0
+          : markerHeightCm;
 
   bool get isParallaxEnabled =>
       cameraFloorCm != null &&
@@ -139,6 +260,7 @@ class FieldConfig {
   Map<String, Object?> toJson() => {
     'width_cm': widthCm,
     'depth_cm': depthCm,
+    'tracking_method': trackingMethod.name,
     'mount_mode': mountMode.name,
     'robot_marker_size_cm': robotMarkerSizeCm,
     'marker_height_cm': markerHeightCm,
@@ -146,6 +268,8 @@ class FieldConfig {
     'top_offset_left_cm': topOffsetLeftCm,
     'head_half_length_cm': headHalfLengthCm,
     'head_half_width_cm': headHalfWidthCm,
+    'primary_color': primaryColor.toJson(),
+    'front_tape_color': ?frontTapeColor?.toJson(),
     'camera_x_cm': cameraFloorCm?.x,
     'camera_y_cm': cameraFloorCm?.y,
     'camera_height_cm': cameraHeightCm,
@@ -174,6 +298,7 @@ class FieldConfig {
     return FieldConfig(
       widthCm: width,
       depthCm: depth,
+      trackingMethod: TrackingMethod.parse(json['tracking_method']),
       mountMode: MarkerMountMode.parse(json['mount_mode']),
       robotMarkerSizeCm: size,
       markerHeightCm: numOf('marker_height_cm') ?? 0.0,
@@ -181,6 +306,10 @@ class FieldConfig {
       topOffsetLeftCm: numOf('top_offset_left_cm') ?? 0.0,
       headHalfLengthCm: numOf('head_half_length_cm') ?? 6.0,
       headHalfWidthCm: numOf('head_half_width_cm') ?? 8.0,
+      primaryColor:
+          HsvColorTarget.fromJson(json['primary_color']) ??
+          HsvColorTarget.defaultBluePlate,
+      frontTapeColor: HsvColorTarget.fromJson(json['front_tape_color']),
       cameraFloorCm: cx != null && cy != null ? Point(cx, cy) : null,
       cameraHeightCm: numOf('camera_height_cm'),
       stationOverrideCm:

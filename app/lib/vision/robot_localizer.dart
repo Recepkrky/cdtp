@@ -18,19 +18,25 @@ class RobotPose {
   /// +x (ileri) ekseninden saat yönünün tersine derece, (-180, 180].
   final double headingDeg;
 
-  /// Bu pozun hesaplandığı ArUco işaretleyici ID'leri.
+  /// Bu pozun hesaplandığı ArUco işaretleyici ID'leri (ArUco'suz modda boş).
   final List<int> usedMarkerIds;
 }
 
-/// Referans kalibrasyonu ve paralaks düzeltmeli robot konum/yön hesaplayıcı.
-/// Hem üst tek işaretleyici (düz) hem 4 yan işaretleyici (dik) modlarını destekler.
+/// Referans kalibrasyonu (ArUco 0–3 veya ekrandan 4 dokunuş) ve paralaks
+/// düzeltmeli robot konum/yön hesaplayıcı.
 class RobotLocalizer {
   RobotLocalizer(this.config);
 
   final FieldConfig config;
   ProjectiveTransform? _floorTransform;
+  List<Point<double>>? _calibratedCornersPx;
+  Point<double>? _lastBlobHeadingAnchor;
+  double _lastBlobHeadingDeg = 0.0;
 
   bool get isCalibrated => _floorTransform != null;
+
+  /// Kalibrasyonda kullanılan 4 köşenin görüntü pikselleri (ROI maskesi için).
+  List<Point<double>>? get calibratedCornersPx => _calibratedCornersPx;
 
   /// Yerdeki 4 referans işaretleyicisi (ID 0–3) ile homografiyi kurar.
   /// Eksik referans ID'lerinin listesini döner; liste boşsa kalibrasyon tamamdır.
@@ -44,19 +50,36 @@ class RobotLocalizer {
     ];
     if (missing.isNotEmpty) return missing;
 
-    _floorTransform = ProjectiveTransform.fromQuad(
-      [for (final id in ids) byId[id]!.center],
-      [for (final id in ids) refMap[id]!],
-    );
+    final imageCorners = [for (final id in ids) byId[id]!.center];
+    calibrateFromPoints(imageCorners);
     return const [];
   }
 
-  /// Algılanan işaretleyicilerden robotun konumunu ve yönünü hesaplar.
-  /// Karede robot işaretleyicisi yoksa null döner.
+  /// ArUco'suz modda ekrandan 4 köşeye dokunarak (0 → 1 → 2 → 3) homografi kurar.
+  void calibrateFromPoints(List<Point<double>> imageCornersPx) {
+    if (imageCornersPx.length != 4) {
+      throw ArgumentError('Tam olarak 4 köşe noktası gereklidir');
+    }
+    final refMap = config.referenceCorners;
+    final worldCorners = [refMap[0]!, refMap[1]!, refMap[2]!, refMap[3]!];
+    _floorTransform = ProjectiveTransform.fromQuad(imageCornersPx, worldCorners);
+    _calibratedCornersPx = List<Point<double>>.unmodifiable(imageCornersPx);
+    _lastBlobHeadingAnchor = null;
+    _lastBlobHeadingDeg = 0.0;
+  }
+
+  void clearCalibration() {
+    _floorTransform = null;
+    _calibratedCornersPx = null;
+    _lastBlobHeadingAnchor = null;
+    _lastBlobHeadingDeg = 0.0;
+  }
+
+  /// ArUco işaretleyicilerinden robotun konumunu ve yönünü hesaplar.
   RobotPose? localize(List<DetectedMarker> detections, Duration timestamp) {
     final floor = _floorTransform;
     if (floor == null) {
-      throw StateError('Önce calibrate() çağrılmalıdır');
+      throw StateError('Önce kalibrasyon yapılmalıdır');
     }
 
     var posSum = const Point<double>(0.0, 0.0);
@@ -105,7 +128,53 @@ class RobotLocalizer {
     );
   }
 
-  /// Yere paralel üst işaretleyici (ID 10 veya düz ekran testi ID 20).
+  /// ArUco'suz renk takibi çıktısından (ana merkez ve opsiyonel ön bant merkezi)
+  /// paralaks düzeltmeli robot pozu üretir.
+  RobotPose localizeFromColorBlob({
+    required Point<double> bodyCenterPx,
+    Point<double>? frontTapeCenterPx,
+    required Duration timestamp,
+  }) {
+    final floor = _floorTransform;
+    if (floor == null) {
+      throw StateError('Önce kalibrasyon yapılmalıdır');
+    }
+
+    final bodyCm = _undoParallax(floor.map(bodyCenterPx), config.markerHeightCm);
+    double headingDeg = _lastBlobHeadingDeg;
+
+    if (frontTapeCenterPx != null) {
+      final frontCm = _undoParallax(
+        floor.map(frontTapeCenterPx),
+        config.markerHeightCm,
+      );
+      final delta = frontCm - bodyCm;
+      if (delta.magnitude > 0.5) {
+        headingDeg = atan2(delta.y, delta.x) * 180.0 / pi;
+        _lastBlobHeadingDeg = headingDeg;
+      }
+    } else {
+      // Tek renk modunda hareket vektöründen yön açısı çıkar.
+      final anchor = _lastBlobHeadingAnchor;
+      if (anchor == null) {
+        _lastBlobHeadingAnchor = bodyCm;
+      } else {
+        final moved = bodyCm - anchor;
+        if (moved.magnitude >= 2.5) {
+          headingDeg = atan2(moved.y, moved.x) * 180.0 / pi;
+          _lastBlobHeadingDeg = headingDeg;
+          _lastBlobHeadingAnchor = bodyCm;
+        }
+      }
+    }
+
+    return RobotPose(
+      timestamp: timestamp,
+      positionCm: bodyCm,
+      headingDeg: headingDeg,
+    );
+  }
+
   (Point<double>, double)? _estimateFlatMarker(
     ProjectiveTransform floor,
     DetectedMarker marker, {
@@ -120,8 +189,7 @@ class RobotLocalizer {
     final topMid = (corners[0] + corners[1]) * 0.5;
     final bottomMid = (corners[3] + corners[2]) * 0.5;
     final forward = topMid - bottomMid;
-    final fwdLen = forward.magnitude;
-    if (fwdLen < 1e-6) return null;
+    if (forward.magnitude < 1e-6) return null;
 
     final headingRad = atan2(forward.y, forward.x);
     if (offsetForwardCm == 0 && offsetLeftCm == 0) {
@@ -135,8 +203,6 @@ class RobotLocalizer {
     return (robotCenter, headingRad);
   }
 
-  /// Robotun dik yan yüzündeki işaretleyici (ID 10–13).
-  /// Üst köşeler h + s/2, alt köşeler h − s/2 yüksekliğiyle düzeltilir.
   (Point<double>, double)? _estimateVerticalFace(
     ProjectiveTransform floor,
     DetectedMarker marker,
@@ -153,7 +219,6 @@ class RobotLocalizer {
     final leftEdge = (corners[0] + corners[3]) * 0.5;
     final rightEdge = (corners[1] + corners[2]) * 0.5;
     final across = rightEdge - leftEdge;
-    // Karşıdan bakana göre soldan sağa vektörü −90° döndürünce dış normal çıkar.
     final outward = Point(across.y, -across.x);
     final len = outward.magnitude;
     if (len < 1e-6) return null;
@@ -164,7 +229,6 @@ class RobotLocalizer {
     return (robotCenter, headingRad);
   }
 
-  /// Yer düzlemine izdüşürülen noktanın z yüksekliğinden kaynaklı paralaksını geri çeker.
   Point<double> _undoParallax(Point<double> floorPoint, double zCm) {
     if (!config.isParallaxEnabled) return floorPoint;
     final camGround = config.cameraFloorCm!;

@@ -79,6 +79,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 builder: (_) => CameraTrackingScreen(
                   connection: conn,
                   config: widget.configRepository.config,
+                  configRepository: widget.configRepository,
                 ),
               ),
             ),
