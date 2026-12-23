@@ -30,6 +30,13 @@
 	<string>Robottan canlı pil, eğim ve durum telemetrisi almak için Bluetooth kullanılır.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Robotun konumunu, yönünü ve hareket mesafesini takip etmek ve test videosu kaydetmek için kamera kullanılır.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Robottan yerel Wi-Fi (192.168.5.1) üzerinden canlı telemetri almak için yerel ağ erişimi kullanılır.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

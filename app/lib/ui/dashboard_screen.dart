@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../ble/robot_connection.dart';
 import '../ble/simulated_robot_connection.dart';
 import '../ble/telemetry.dart';
+import '../ble/wifi_robot_connection.dart';
 import '../evaluation/report_ledger.dart';
+import '../main.dart' show ConnectionMode;
 import '../vision/config_repository.dart';
 import 'camera_tracking_screen.dart';
 import 'mission_select_screen.dart';
@@ -18,16 +20,20 @@ class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
     required this.connection,
+    required this.connectionMode,
     required this.configRepository,
     required this.ledger,
-    required this.onToggleSimulation,
+    required this.onSelectMode,
+    required this.onUpdateWifiHost,
     this.enableCamera = true,
   });
 
   final RobotConnection connection;
+  final ConnectionMode connectionMode;
   final ConfigRepository configRepository;
   final ReportLedger ledger;
-  final VoidCallback onToggleSimulation;
+  final ValueChanged<ConnectionMode> onSelectMode;
+  final ValueChanged<String> onUpdateWifiHost;
   final bool enableCamera;
 
   @override
@@ -102,16 +108,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: Tooltip(
-              message: 'Simülasyon Modu',
-              child: Switch(
-                value: conn.isSimulated,
-                onChanged: (_) => widget.onToggleSimulation(),
-              ),
-            ),
-          ),
         ],
       ),
       body: ListenableBuilder(
@@ -124,7 +120,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
-              _ConnectionBanner(connection: conn),
+              SegmentedButton<ConnectionMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ConnectionMode.wifi,
+                    label: Text('Wi-Fi'),
+                    icon: Icon(Icons.wifi, size: 18),
+                  ),
+                  ButtonSegment(
+                    value: ConnectionMode.ble,
+                    label: Text('BLE'),
+                    icon: Icon(Icons.bluetooth, size: 18),
+                  ),
+                  ButtonSegment(
+                    value: ConnectionMode.simulation,
+                    label: Text('Simülasyon'),
+                    icon: Icon(Icons.science_outlined, size: 18),
+                  ),
+                ],
+                selected: {widget.connectionMode},
+                onSelectionChanged: (sel) => widget.onSelectMode(sel.first),
+              ),
+              const SizedBox(height: 12),
+              _ConnectionBanner(
+                connection: conn,
+                onEditWifiHost: conn is WifiRobotConnection
+                    ? () => _showWifiHostDialog(context, conn.host)
+                    : null,
+              ),
               if (stale) ...[
                 const SizedBox(height: 12),
                 const _StaleWarningCard(),
@@ -159,41 +182,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+
+  Future<void> _showWifiHostDialog(BuildContext context, String currentHost) async {
+    final controller = TextEditingController(text: currentHost);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Robot Wi-Fi IP Adresi'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            labelText: 'IP veya adres',
+            hintText: '192.168.5.1',
+            helperText: 'Durum ucu: http://<IP>/s',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('İptal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: const Text('Bağlan'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result != null && result.trim().isNotEmpty) {
+      widget.onUpdateWifiHost(result.trim());
+    }
+  }
 }
 
 class _ConnectionBanner extends StatelessWidget {
-  const _ConnectionBanner({required this.connection});
+  const _ConnectionBanner({required this.connection, this.onEditWifiHost});
 
   final RobotConnection connection;
+  final VoidCallback? onEditWifiHost;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final phase = connection.phase;
     final age = connection.timeSinceLastPacket;
+    final isWifi = connection is WifiRobotConnection;
 
     final (Color bg, Color fg, IconData icon) = switch (phase) {
       ConnectionPhase.connected => (
         scheme.primaryContainer,
         scheme.onPrimaryContainer,
-        Icons.bluetooth_connected,
+        isWifi ? Icons.wifi : Icons.bluetooth_connected,
       ),
       ConnectionPhase.scanning ||
       ConnectionPhase.connecting ||
       ConnectionPhase.reconnecting => (
         scheme.tertiaryContainer,
         scheme.onTertiaryContainer,
-        Icons.bluetooth_searching,
+        isWifi ? Icons.wifi_find : Icons.bluetooth_searching,
       ),
       ConnectionPhase.bluetoothOff || ConnectionPhase.error => (
         scheme.errorContainer,
         scheme.onErrorContainer,
-        Icons.bluetooth_disabled,
+        isWifi ? Icons.wifi_off : Icons.bluetooth_disabled,
       ),
       ConnectionPhase.idle => (
         scheme.surfaceContainerHighest,
         scheme.onSurfaceVariant,
-        Icons.bluetooth,
+        isWifi ? Icons.wifi : Icons.bluetooth,
       ),
     };
 
@@ -231,8 +290,14 @@ class _ConnectionBanner extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (onEditWifiHost != null)
+                  IconButton(
+                    tooltip: 'IP Adresini Değiştir',
+                    icon: Icon(Icons.edit_outlined, color: fg),
+                    onPressed: onEditWifiHost,
+                  ),
                 FilledButton.tonalIcon(
-                  onPressed: phase == ConnectionPhase.connected
+                  onPressed: phase == ConnectionPhase.connected || isWifi
                       ? () => connection.sendPing()
                       : null,
                   icon: const Icon(Icons.network_ping, size: 18),
@@ -240,6 +305,13 @@ class _ConnectionBanner extends StatelessWidget {
                 ),
               ],
             ),
+            if (isWifi && phase != ConnectionPhase.connected) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Telefon Wi-Fi ayarlarından "Denge-Enes" ağına bağlanın.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: fg),
+              ),
+            ],
             if (connection.lastOutageMs != null) ...[
               const SizedBox(height: 8),
               Text(

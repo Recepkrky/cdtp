@@ -42,7 +42,8 @@ enum GloveDirection {
 }
 
 /// Robottan 1 Hz sıklıkla gelen tek bir telemetri paketi.
-/// Bilinmeyen alanlar yok sayılır; eksik alanlar null bırakılır.
+/// Hem standart MediBot BLE/Wi-Fi JSON'ını hem Enes'in ESP32 `/s` JSON'ını
+/// (`a`, `sp`, `v`, `x`, `bal`, `mot`) otomatik destekler.
 class TelemetrySample {
   const TelemetrySample({
     this.robotMillis,
@@ -54,6 +55,9 @@ class TelemetrySample {
     this.odometerMeters,
     this.gloveCommand,
   });
+
+  /// Enes'in step motor kodundaki 1 metre başına adım sayısı (`SPM = 15670`).
+  static const double stepsPerMeter = 15670.0;
 
   final int? robotMillis;
   final int? batteryPercent;
@@ -73,14 +77,53 @@ class TelemetrySample {
   }
 
   factory TelemetrySample.fromMap(Map<String, dynamic> map) {
+    final charging = _toBool(map['chg']);
+
+    // Eğim: doğrudan `tilt` varsa onu al; yoksa Enes'in `a - sp` sapmasını kullan.
+    double? tilt = _toDouble(map['tilt']);
+    if (tilt == null) {
+      final rawAngle = _toDouble(map['a']);
+      if (rawAngle != null) {
+        final sp = _toDouble(map['sp']) ?? 0.0;
+        tilt = ((rawAngle - sp) * 10.0).round() / 10.0;
+      }
+    }
+
+    // Encoder/step yolu: doğrudan `odo` varsa onu al; yoksa `x / 15670` (metre).
+    double? odo = _toDouble(map['odo']);
+    if (odo == null) {
+      final rawSteps = _toDouble(map['x']);
+      if (rawSteps != null) {
+        odo = ((rawSteps / stepsPerMeter) * 100.0).round() / 100.0;
+      }
+    }
+
+    // Robot durumu: `state` varsa onu al; yoksa Enes'in `bal`, `v`, `a-sp` alanlarından çıkar.
+    RobotMode? mode = RobotMode.tryParse(map['state']);
+    if (mode == null && map.containsKey('bal')) {
+      final bal = _toBool(map['bal']) ?? false;
+      final speedSteps = _toDouble(map['v']) ?? 0.0;
+      if (charging == true) {
+        mode = RobotMode.charging;
+      } else if (!bal) {
+        mode = RobotMode.idle;
+      } else if (tilt != null && tilt.abs() > 5.0) {
+        mode = RobotMode.recovering;
+      } else if (speedSteps.abs() > 150.0) {
+        mode = RobotMode.moving;
+      } else {
+        mode = RobotMode.balance;
+      }
+    }
+
     return TelemetrySample(
       robotMillis: _toInt(map['t']),
       batteryPercent: _toInt(map['bat']),
       batteryVolts: _toDouble(map['vbat']),
-      isCharging: map['chg'] is bool ? map['chg'] as bool : null,
-      tiltDeg: _toDouble(map['tilt']),
-      mode: RobotMode.tryParse(map['state']),
-      odometerMeters: _toDouble(map['odo']),
+      isCharging: charging,
+      tiltDeg: tilt,
+      mode: mode,
+      odometerMeters: odo,
       gloveCommand: GloveDirection.tryParse(map['cmd']),
     );
   }
@@ -97,5 +140,12 @@ class TelemetrySample {
   };
 
   static int? _toInt(Object? value) => value is num ? value.toInt() : null;
-  static double? _toDouble(Object? value) => value is num ? value.toDouble() : null;
+  static double? _toDouble(Object? value) =>
+      value is num ? value.toDouble() : null;
+
+  static bool? _toBool(Object? value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    return null;
+  }
 }

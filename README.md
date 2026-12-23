@@ -34,10 +34,11 @@ Akıllı Telefon (Flutter Uygulaması + OpenCV ArUco Kamera Takibi + SHA-256 Rap
 
 ## Öne Çıkan Özellikler
 
-### 1. Kablosuz Bağlantı ve Canlı Telemetri
-- Benzersiz servis UUID'sine göre otomatik BLE tarama (`MEDIBOT-ROBOT`); laboratuvardaki diğer ekiplerin robotlarıyla karışmaz.
-- 1 Hz sıklıkla pil yüzdesi, pil gerilimi, şarj durumu, gövde eğimi (görsel kadran ile), robot durumu, eldiven komutu ve encoder yolu (`odo`) gösterimi.
-- 2,5 sn veri gelmezse **bayat veri uyarısı**, kopma hâlinde yeniden taramadan doğrudan hızlı yeniden bağlanma, kesinti süresi (ms) kaydı ve `ping` sağlık testi.
+### 1. Kablosuz Bağlantı (Wi-Fi + BLE + Simülasyon) ve Canlı Telemetri
+- **Wi-Fi Modu (Varsayılan — Enes'in ESP32'siyle birebir uyumlu):** Robotun `Denge-Enes` Wi-Fi AP'sine bağlanıldığında salt okunur `GET http://192.168.5.1/s` ucundan 1 Hz canlı telemetri (`a`, `sp`, `v`, `x`, `bal`, `mot` ve opsiyonel `bat`/`vbat`/`chg`) alır; arayüzden IP değiştirilebilir. Kabul testi gereği sürüş uçlarına (`/d`, `/c`) asla istek göndermez.
+- **BLE Modu:** Benzersiz servis UUID'sine göre otomatik BLE tarama (`MEDIBOT-ROBOT`); laboratuvardaki diğer ekiplerin robotlarıyla karışmaz.
+- 1 Hz sıklıkla pil yüzdesi, pil gerilimi, şarj durumu, gövde eğimi (görsel kadran ile), robot durumu, eldiven komutu ve encoder/step yolu (`odo`) gösterimi.
+- 2,5 sn veri gelmezse **bayat veri uyarısı**, kopma hâlinde otomatik hızlı yeniden bağlanma, kesinti süresi (ms) kaydı ve `ping` sağlık testi.
 - Donanım yokken tüm arayüz ve test akışlarını denemek için dahili **Simülasyon Modu** (kopma ve mod enjeksiyonu dahil).
 
 ### 2. Sabit Telefon Kamerasıyla Robot Takibi (ArUco + ArUco'suz Çift Mod)

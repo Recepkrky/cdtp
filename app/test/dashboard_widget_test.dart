@@ -30,15 +30,19 @@ void main() {
     await tester.pump();
 
     expect(find.text('MediBot'), findsOneWidget);
+    expect(find.text('Wi-Fi'), findsOneWidget);
+    expect(find.text('BLE'), findsOneWidget);
     expect(find.text('Pil'), findsOneWidget);
     expect(find.text('Eğim'), findsOneWidget);
     expect(find.text('Ping'), findsOneWidget);
-    expect(find.text('Simülasyon Araçları'), findsOneWidget);
 
     final before = sim.packetCount;
     await tester.tap(find.text('Ping'));
     await tester.pump();
     expect(sim.packetCount, greaterThan(before));
+
+    await tester.scrollUntilVisible(find.text('Simülasyon Araçları'), 200);
+    expect(find.text('Simülasyon Araçları'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Kurulum Ölçüleri'));
     await tester.pumpAndSettle();
