@@ -27,7 +27,7 @@ Akıllı Telefon (Flutter Uygulaması + OpenCV ArUco Kamera Takibi + SHA-256 Rap
 
 - `app/` — Flutter mobil uygulaması (BLE, simülasyon modu, OpenCV ArUco takibi, 4 görevli test akışı, MP4 kayıt/oynatma, SHA-256 değiştirilemez rapor zinciri). Ayrıntılar: [`app/README.md`](app/README.md)
 - `firmware/robot/` — ESP32 için çekirdek 0'da çalışan düşük öncelikli NimBLE telemetri modülü ve örnek taslak. Ayrıntılar: [`firmware/robot/README.md`](firmware/robot/README.md)
-- `docs/` — BLE haberleşme sözleşmesi ([`docs/ble-protocol.md`](docs/ble-protocol.md))
+- `docs/` — BLE haberleşme sözleşmesi ([`docs/ble-protocol.md`](docs/ble-protocol.md)) ve 12 × 16 cm mavi tabla için basıma hazır A4 ArUco PDF'leri (`docs/isaretleyiciler/`)
 - `.github/workflows/build-android-apk.yml` — Push edildiğinde bulutta otomatik Android ARM64 `.apk` üreten GitHub Actions iş akışı
 
 ---

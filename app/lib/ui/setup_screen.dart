@@ -168,8 +168,8 @@ class _SetupScreenState extends State<SetupScreen> {
       markerHeightCm: _parse(_markerHeightCtrl.text) ?? 0.0,
       topOffsetForwardCm: _parse(_topFwdCtrl.text) ?? 0.0,
       topOffsetLeftCm: _parse(_topLeftCtrl.text) ?? 0.0,
-      headHalfLengthCm: _parse(_headHalfLenCtrl.text) ?? 4.0,
-      headHalfWidthCm: _parse(_headHalfWidCtrl.text) ?? 5.0,
+      headHalfLengthCm: _parse(_headHalfLenCtrl.text) ?? 6.0,
+      headHalfWidthCm: _parse(_headHalfWidCtrl.text) ?? 8.0,
       cameraFloorCm: cx != null && cy != null ? Point(cx, cy) : null,
       cameraHeightCm: _parse(_camHCtrl.text),
       stationOverrideCm: sx != null && sy != null ? Point(sx, sy) : null,
@@ -358,6 +358,7 @@ class _SetupScreenState extends State<SetupScreen> {
                   child: _numField(
                     _markerHeightCtrl,
                     label: 'İşaretleyici yüksekliği h',
+                    helper: 'Mavi plaka üstünün yerden yüksekliği',
                     validator: _validateMarkerHeight,
                   ),
                 ),
